@@ -1,0 +1,9 @@
+librosa
+numpy
+pesq
+protobuf
+pystoi
+soundfile
+tensorflow
+tqdm
+wavinfo

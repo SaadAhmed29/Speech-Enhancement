@@ -42,7 +42,7 @@ def process_file(model, audio_file_name, out_file_name):
 
 INPUT_WAV = "/content/audio1.wav"        # path to noisy file
 OUTPUT_WAV = "/content/enhanced1.wav"    # path to save enhanced file
-MODEL_WEIGHTS = "/content/models_DTLN_model_finetune/DTLN_model_finetune.weights.h5"     # DTLN .h5 weights
+MODEL_WEIGHTS = "C:\\Users\\Natasha\\Downloads\\Noise-Suppression\\finetuned_model\\DTLN_model_finetune.weights.h5"     # DTLN .h5 weights
 
 # ==================================================
 # LOAD MODEL

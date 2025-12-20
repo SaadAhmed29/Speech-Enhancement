@@ -65,7 +65,7 @@ st.title("🔊 DTLN Audio Noise Suppression")
 st.write("Upload a **noisy speech WAV file** and get an **enhanced version** using a Deep Learning model.")
 
 # Model weights path
-MODEL_WEIGHTS = "DTLN_model_finetune.weights.h5"
+MODEL_WEIGHTS = "DTLN_model_finetune2.weights.h5"
 
 # Load model
 with st.spinner("Loading DTLN model..."):

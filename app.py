@@ -12,6 +12,7 @@ from enhancer import (SAMPLE_RATE, AudioError, enhance, load_audio, load_model,
                       to_wav_bytes)
 
 WAVEFORM_POINTS = 500
+REPOSITORY_URL = "https://github.com/SaadAhmed29/Speech-Enhancement"
 
 
 @st.cache_resource(show_spinner=False)
@@ -53,6 +54,46 @@ def waveform_chart(samples, limit, color):
     )
 
 
+def show_banner():
+    """Draw a decorative waveform that goes from noisy (gray) to clean (blue)."""
+    rng = np.random.default_rng(3)
+    count = 88
+    bars = []
+    for i in range(count):
+        position = i / (count - 1)
+        speech = abs(np.sin(i * 0.36)) ** 1.5 * 44
+        noise = rng.uniform(8, 34) * max(0.0, 1 - position * 1.9)
+        height = max(3.0, min(60.0, speech + noise))
+        color = "#8a8a8a" if position < 0.5 else "#338ced"
+        bars.append(f'<rect x="{i * 8}" y="{32 - height / 2:.1f}" width="4" '
+                    f'height="{height:.1f}" rx="2" fill="{color}"/>')
+    width = count * 8 - 4
+    st.image(f'<svg xmlns="http://www.w3.org/2000/svg" width="{width}" height="64" '
+             f'viewBox="0 0 {width} 64">{"".join(bars)}</svg>', width="stretch")
+
+
+def show_about():
+    st.subheader("About the project", anchor=False)
+    st.write(
+        "This app cleans up speech with a Dual-signal Transformation LSTM Network (DTLN), "
+        "a compact model of about one million parameters. It was fine-tuned from "
+        "pretrained weights on pairs of noisy and clean recordings."
+    )
+    steps = [
+        (":material/equalizer:", "Filter the spectrum",
+         "The first stage finds the frequencies that belong to speech and turns down the rest."),
+        (":material/tune:", "Refine the signal",
+         "The second stage works on learned features to remove noise that is left over."),
+        (":material/graphic_eq:", "Rebuild the audio",
+         "The cleaned frames are joined into a recording of the same length."),
+    ]
+    for column, (icon, title, text) in zip(st.columns(3, gap="medium"), steps):
+        column.markdown(f"{icon} **{title}**")
+        column.caption(text)
+    st.caption(f"[Source code]({REPOSITORY_URL}) · "
+               "Based on [DTLN](https://github.com/breizhn/DTLN) by Nils L. Westhausen")
+
+
 def show_audio(title, samples, wav, limit, color):
     with st.container(border=True):
         st.markdown(f"**{title}**")
@@ -63,7 +104,8 @@ def show_audio(title, samples, wav, limit, color):
 st.set_page_config(page_title="DTLN Noise Suppression", page_icon=":material/graphic_eq:",
                    layout="centered")
 
-st.title("Noise suppression")
+show_banner()
+st.title("Noise suppression", anchor=False)
 st.write("Remove background noise from a speech recording. "
          "Upload a WAV file, then compare the two versions and download the result.")
 
@@ -71,6 +113,8 @@ uploaded_file = st.file_uploader("Noisy recording", type=["wav"])
 
 if uploaded_file is None:
     st.session_state.pop("result", None)
+    st.divider()
+    show_about()
     st.stop()
 
 wav = uploaded_file.getvalue()

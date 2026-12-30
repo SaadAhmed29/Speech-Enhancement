@@ -1,122 +1,53 @@
-# app.py
-# ==========================================
-# Streamlit Frontend for DTLN Audio Enhancement
-# ==========================================
+"""Streamlit front end for DTLN noise suppression."""
+
+import io
+from pathlib import Path
 
 import streamlit as st
-import numpy as np
-import librosa
-import soundfile as sf
-import tempfile
-import os
 
-from DTLN_model import DTLN_model
+from enhancer import AudioError, enhance, load_audio, load_model, to_wav_bytes
 
 
-# ------------------------------------------
-# Audio Processing Function (same as backend)
-# ------------------------------------------
-def process_file(model, audio_file_path, output_file_path):
-
-    # load audio (force 16kHz + mono)
-    in_data, fs = librosa.load(audio_file_path, sr=16000, mono=True)
-
-    len_orig = len(in_data)
-
-    # pad audio
-    zero_pad = np.zeros(384)
-    in_data = np.concatenate((zero_pad, in_data, zero_pad), axis=0)
-
-    # model inference
-    predicted = model.predict_on_batch(
-        np.expand_dims(in_data, axis=0).astype(np.float32)
-    )
-
-    predicted_speech = np.squeeze(predicted)
-
-    # remove padding
-    predicted_speech = predicted_speech[384:384 + len_orig]
-
-    # save enhanced file
-    sf.write(output_file_path, predicted_speech, fs)
+@st.cache_resource(show_spinner=False)
+def get_model():
+    return load_model()
 
 
-# ------------------------------------------
-# Load Model (cached for performance)
-# ------------------------------------------
-@st.cache_resource
-def load_dtl_model(weights_path):
-
-    norm_stft = True if "_norm_" in weights_path else False
-
-    modelClass = DTLN_model()
-    modelClass.build_DTLN_model(norm_stft=norm_stft)
-    modelClass.model.load_weights(weights_path)
-
-    return modelClass.model
-
-
-# ------------------------------------------
-# Streamlit UI
-# ------------------------------------------
 st.set_page_config(page_title="DTLN Noise Suppression", layout="centered")
 
-st.title("🔊 DTLN Audio Noise Suppression")
-st.write("Upload a **noisy speech WAV file** and get an **enhanced version** using a Deep Learning model.")
+st.title("DTLN Audio Noise Suppression")
+st.write("Upload a noisy speech WAV file and get an enhanced version.")
 
-# Model weights path
-MODEL_WEIGHTS = "DTLN_model_finetune2.weights.h5"
+uploaded_file = st.file_uploader("Noisy audio (.wav)", type=["wav"])
 
-# Load model
-with st.spinner("Loading DTLN model..."):
-    model = load_dtl_model(MODEL_WEIGHTS)
+if uploaded_file is None:
+    st.session_state.pop("result", None)
+    st.stop()
 
-st.success("Model loaded successfully!")
+st.subheader("Original")
+st.audio(uploaded_file.getvalue(), format="audio/wav")
 
-# Upload audio
-uploaded_file = st.file_uploader(
-    "Upload Noisy Audio (.wav)",
-    type=["wav"]
-)
-
-if uploaded_file is not None:
-
-    st.audio(uploaded_file, format="audio/wav")
-    st.write("🎧 **Original (Noisy) Audio**")
-
-    if st.button("Enhance Audio 🚀"):
-
+if st.button("Enhance audio", type="primary"):
+    st.session_state.pop("result", None)
+    try:
         with st.spinner("Enhancing audio..."):
+            samples = load_audio(io.BytesIO(uploaded_file.getvalue()))
+            enhanced = enhance(get_model(), samples)
+        # Kept in the session so the result survives reruns such as a download click.
+        st.session_state["result"] = {
+            "file_id": uploaded_file.file_id,
+            "wav": to_wav_bytes(enhanced),
+        }
+    except (AudioError, FileNotFoundError) as error:
+        st.error(str(error))
 
-            # Temporary files
-            with tempfile.NamedTemporaryFile(delete=False, suffix=".wav") as tmp_in:
-                tmp_in.write(uploaded_file.read())
-                input_path = tmp_in.name
-
-            with tempfile.NamedTemporaryFile(delete=False, suffix=".wav") as tmp_out:
-                output_path = tmp_out.name
-
-            # Process audio
-            process_file(model, input_path, output_path)
-
-            # Load enhanced audio
-            enhanced_audio, fs = sf.read(output_path)
-
-        st.success("Enhancement complete!")
-
-        st.audio(enhanced_audio, sample_rate=fs)
-        st.write("✨ **Enhanced Audio**")
-
-        # Download button
-        with open(output_path, "rb") as f:
-            st.download_button(
-                label="⬇️ Download Enhanced Audio",
-                data=f,
-                file_name="enhanced_audio.wav",
-                mime="audio/wav"
-            )
-
-        # Clean up temp files
-        os.remove(input_path)
-        os.remove(output_path)
-
+result = st.session_state.get("result")
+if result and result["file_id"] == uploaded_file.file_id:
+    st.subheader("Enhanced")
+    st.audio(result["wav"], format="audio/wav")
+    st.download_button(
+        "Download enhanced audio",
+        data=result["wav"],
+        file_name=f"{Path(uploaded_file.name).stem}_enhanced.wav",
+        mime="audio/wav",
+    )

@@ -1,66 +1,56 @@
-# ==========================================
-# DTLN FOLDER ENHANCEMENT SCRIPT (COLAB)
-# ==========================================
+"""Enhance every .wav file in a folder, keeping the folder structure."""
 
-import os
-import numpy as np
+import argparse
+from pathlib import Path
+
 import soundfile as sf
-import librosa
-from DTLN_model import DTLN_model
 
-# PATH CONFIG (EDIT THESE)
-NOISY_FOLDER = "/content/voicebank_demand/test/noisy"
-ENHANCED_FOLDER = "/content/enhanced"
-MODEL_WEIGHTS = "/content/models_DTLN_model_finetune/DTLN_model_finetune.weights.h5"
+from enhancer import (DEFAULT_WEIGHTS, SAMPLE_RATE, AudioError, enhance,
+                      load_audio, load_model)
 
-FS = 16000
 
-# CREATE OUTPUT FOLDER
-os.makedirs(ENHANCED_FOLDER, exist_ok=True)
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("-i", "--input", type=Path, required=True,
+                        help="folder with noisy .wav files")
+    parser.add_argument("-o", "--output", type=Path, required=True,
+                        help="folder for the enhanced files")
+    parser.add_argument("-m", "--model", type=Path, default=DEFAULT_WEIGHTS,
+                        help="model weights (default: %(default)s)")
+    args = parser.parse_args()
 
-# DETERMINE MODEL TYPE
-if "_norm_" in MODEL_WEIGHTS:
-    norm_stft = True
-else:
-    norm_stft = False
+    if not args.input.is_dir():
+        parser.error(f"input folder not found: {args.input}")
+    if args.input.resolve() == args.output.resolve():
+        parser.error("input and output folders must differ, or the noisy files are overwritten")
 
-# LOAD MODEL
-modelClass = DTLN_model()
-modelClass.build_DTLN_model(norm_stft=norm_stft)
-modelClass.model.load_weights(MODEL_WEIGHTS)
+    files = sorted(p for p in args.input.rglob("*") if p.suffix.lower() == ".wav")
+    if not files:
+        parser.error(f"no .wav files found in {args.input}")
 
-print("✅ Model loaded successfully")
+    try:
+        model = load_model(args.model)
+    except (ValueError, OSError) as error:
+        parser.exit(1, f"Error: {error}\n")
 
-# PROCESS EACH FILE
-for file in sorted(os.listdir(NOISY_FOLDER)):
-    if not file.endswith(".wav"):
-        continue
+    failed = 0
+    for number, path in enumerate(files, start=1):
+        name = path.relative_to(args.input)
+        try:
+            samples = load_audio(path)
+        except AudioError as error:
+            failed += 1
+            print(f"[{number}/{len(files)}] skipped {name}: {error}")
+            continue
+        target = args.output / name
+        target.parent.mkdir(parents=True, exist_ok=True)
+        sf.write(target, enhance(model, samples), SAMPLE_RATE)
+        print(f"[{number}/{len(files)}] enhanced {name}")
 
-    in_path = os.path.join(NOISY_FOLDER, file)
-    out_path = os.path.join(ENHANCED_FOLDER, file)
+    print(f"\nDone: {len(files) - failed} enhanced, {failed} skipped.")
+    if failed:
+        raise SystemExit(1)
 
-    # Load audio (force mono + 16kHz)
-    noisy, fs = librosa.load(in_path, sr=FS, mono=True)
 
-    # Save original length
-    orig_len = len(noisy)
-
-    # Pad (DTLN requirement)
-    pad = np.zeros(384)
-    noisy = np.concatenate([pad, noisy, pad])
-
-    # Model inference
-    enhanced = modelClass.model.predict_on_batch(
-        np.expand_dims(noisy, axis=0).astype(np.float32)
-    )
-
-    # Remove padding
-    enhanced = np.squeeze(enhanced)
-    enhanced = enhanced[384:384 + orig_len]
-
-    # Save enhanced file
-    sf.write(out_path, enhanced, FS)
-
-    print(f"✔ Enhanced: {file}")
-
-print("\n🎉 All files processed successfully!")
+if __name__ == "__main__":
+    main()

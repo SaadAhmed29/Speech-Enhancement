@@ -1,70 +1,34 @@
-# -*- coding: utf-8 -*-
+"""Enhance a single audio file with the DTLN model."""
 
-from DTLN_model import DTLN_model
+import argparse
+from pathlib import Path
+
 import soundfile as sf
-import librosa
-import numpy as np
 
-def process_file(model, audio_file_name, out_file_name):
-    '''
-    Read an audio file, process it by the DTLN network,
-    and write the enhanced audio to a .wav file.
-    '''
-
-    # load audio (force 16kHz + mono)
-    in_data, fs = librosa.core.load(audio_file_name, sr=16000, mono=True)
-
-    # original length
-    len_orig = len(in_data)
-
-    # pad audio
-    zero_pad = np.zeros(384)
-    in_data = np.concatenate((zero_pad, in_data, zero_pad), axis=0)
-
-    # model inference
-    predicted = model.predict_on_batch(
-        np.expand_dims(in_data, axis=0).astype(np.float32)
-    )
-
-    # remove batch dimension
-    predicted_speech = np.squeeze(predicted)
-
-    # remove padding
-    predicted_speech = predicted_speech[384:384 + len_orig]
-
-    # write enhanced file
-    sf.write(out_file_name, predicted_speech, fs)
+from enhancer import DEFAULT_WEIGHTS, SAMPLE_RATE, enhance, load_audio, load_model
 
 
-# ==================================================
-# COLAB CONFIGURATION (EDIT THESE PATHS)
-# ==================================================
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("input", type=Path, help="noisy audio file")
+    parser.add_argument("output", type=Path, help="where to save the enhanced .wav file")
+    parser.add_argument("-m", "--model", type=Path, default=DEFAULT_WEIGHTS,
+                        help="model weights (default: %(default)s)")
+    args = parser.parse_args()
 
-INPUT_WAV = "/content/audio1.wav"        # path to noisy file
-OUTPUT_WAV = "/content/enhanced1.wav"    # path to save enhanced file
-MODEL_WEIGHTS = "C:\\Users\\Natasha\\Downloads\\Noise-Suppression\\finetuned_model\\DTLN_model_finetune.weights.h5"     # DTLN .h5 weights
+    if not args.input.is_file():
+        parser.error(f"input file not found: {args.input}")
 
-# ==================================================
-# LOAD MODEL
-# ==================================================
+    try:
+        samples = load_audio(args.input)
+        model = load_model(args.model)
+    except (ValueError, OSError) as error:
+        parser.exit(1, f"Error: {error}\n")
 
-# detect normalization flag
-norm_stft = True if "_norm_" in MODEL_WEIGHTS else False
+    args.output.parent.mkdir(parents=True, exist_ok=True)
+    sf.write(args.output, enhance(model, samples), SAMPLE_RATE)
+    print(f"Enhanced file saved at: {args.output}")
 
-# create model instance
-modelClass = DTLN_model()
 
-# build NON-stateful model (offline processing)
-modelClass.build_DTLN_model(norm_stft=norm_stft)
-
-# load trained weights
-modelClass.model.load_weights(MODEL_WEIGHTS)
-
-# ==================================================
-# PROCESS SINGLE FILE
-# ==================================================
-
-process_file(modelClass.model, INPUT_WAV, OUTPUT_WAV)
-
-print("✅ Processing complete!")
-print("Enhanced file saved at:", OUTPUT_WAV)
+if __name__ == "__main__":
+    main()

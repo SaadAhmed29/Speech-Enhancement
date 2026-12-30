@@ -1,0 +1,5 @@
+# Only needed for eval.py. Building pesq requires a C/C++ compiler.
+-r requirements.txt
+pesq
+pystoi
+tqdm

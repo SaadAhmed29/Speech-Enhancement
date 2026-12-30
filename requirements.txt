@@ -1,9 +1,6 @@
 librosa
 numpy
-pesq
-protobuf
-pystoi
 soundfile
-tensorflow
-tqdm
+streamlit>=1.55
+tensorflow>=2.16
 wavinfo

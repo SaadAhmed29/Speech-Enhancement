@@ -2,13 +2,14 @@
 # -*- coding: utf-8 -*-
 
 import os
+import sys
 from DTLN_model import DTLN_model
 
 # Check if running in Google Colab
 try:
     import google.colab
     IN_COLAB = True
-except:
+except ImportError:
     IN_COLAB = False
 
 if not IN_COLAB:
@@ -43,6 +44,17 @@ pretrained_weights_path = '/content/DTLN/pretrained_model/model.h5'
 # ============================================================================
 runName = 'DTLN_model_finetune'
 num_layers_to_freeze = 5  # Freeze first 5 layers
+
+# Stop early on a wrong path: otherwise the pretrained weights would be skipped
+# and training would silently continue from random initialization.
+for path in (path_to_train_mix, path_to_train_speech, path_to_val_mix,
+             path_to_val_speech, pretrained_weights_path):
+    if not os.path.exists(path):
+        sys.exit(f"Path not found: {path}\nUpdate the paths at the top of finetune.py.")
+
+# Keep log symbols from crashing consoles that are not UTF-8 (e.g. Windows)
+if hasattr(sys.stdout, "reconfigure"):
+    sys.stdout.reconfigure(errors="replace")
 
 # ============================================================================
 # BUILD AND CONFIGURE MODEL

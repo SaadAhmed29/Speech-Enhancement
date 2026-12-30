@@ -1,228 +1,104 @@
-# DTLN Audio Enhancement - Fine-tuning Project
+# DTLN Noise Suppression
 
-This repository contains scripts for fine-tuning the Dual-signal Transformation LSTM Network (DTLN) model for audio enhancement and noise suppression. The implementation is based on the [original DTLN repository](https://github.com/breizhn/DTLN) and has been adapted for Google Colab with modern TensorFlow/Keras compatibility.
+Remove background noise from speech recordings with a fine-tuned Dual-signal Transformation LSTM Network (DTLN). The repository contains a web app, command-line tools for single files and folders, and the scripts used for fine-tuning and evaluation.
 
-## 📋 Table of Contents
-- [Overview](#overview)
-- [Features](#features)
-- [Requirements](#requirements)
-- [Installation](#installation)
-- [Dataset Preparation](#dataset-preparation)
-- [Training](#training)
-- [Evaluation](#evaluation)
-- [Web Interface](#web-interface)
-- [Troubleshooting](#troubleshooting)
-- [License](#license)
+The model is based on the [original DTLN implementation](https://github.com/breizhn/DTLN) by Nils L. Westhausen, adapted to TensorFlow with Keras 3.
 
-## 🎯 Overview
+## Quick start
 
-DTLN (Dual-signal Transformation LSTM Network) is a real-time audio enhancement model designed for noise suppression. This project provides:
-- Fine-tuning capabilities using pretrained DTLN models
-- Support for short audio files (2-5 seconds)
-- Layer freezing for transfer learning
-- Web interface for easy audio enhancement
-- Batch audio processing for evaluation
-- Model conversion tools for deployment
-
-## ✨ Features
-
-- **Pretrained Model Loading**: Start with DTLN_500h or DTLN_norm_500h weights
-- **Transfer Learning**: Freeze early layers to preserve learned features
-- **Short Audio Support**: Optimized for 2-5 second audio clips
-- **Google Colab Compatible**: Runs seamlessly on Colab's free GPU
-- **Streamlit Web Interface**: Upload and enhance audio files through a simple web UI
-- **Batch Processing**: Process entire folders of audio files
-
-## 📦 Requirements
-
-```
-tensorflow >= 2.10.0
-keras >= 3.0.0
-numpy
-soundfile
-librosa
-wavinfo
-streamlit
-```
-
-## 🚀 Installation
-
-### Google Colab
-
-```python
-# Mount Google Drive
-from google.colab import drive
-drive.mount('/content/drive')
-
-# Clone repository
-!git clone https://github.com/yourusername/dtln-finetuning.git
-%cd dtln-finetuning
-
-# Install dependencies
-!pip install soundfile librosa wavinfo streamlit
-```
-
-### Local Installation
+The app was last tested with Python 3.11 and TensorFlow 2.21.
 
 ```bash
-git clone https://github.com/yourusername/dtln-finetuning.git
-cd dtln-finetuning
+git clone https://github.com/SaadAhmed29/Noise-Suppression.git
+cd Noise-Suppression
+python -m venv venv
+```
+
+Activate the environment with `venv\Scripts\activate` on Windows or `source venv/bin/activate` on Linux and macOS, then run:
+
+```bash
 pip install -r requirements.txt
-```
-
-## 📁 Dataset Preparation
-
-### Dataset Structure
-
-```
-dataset/
-├── noisy_trainset/
-│   ├── sample_00001.wav
-│   ├── sample_00002.wav
-│   └── ...
-├── clean_trainset/
-│   ├── sample_00001.wav
-│   ├── sample_00002.wav
-│   └── ...
-├── noisy_testset/
-│   └── ...
-└── clean_testset/
-    └── ...
-```
-
-### Requirements:
-- **File format**: `.wav` files
-- **Sample rate**: 16 kHz (automatically resampled if different)
-- **Channels**: Mono (stereo files will be converted)
-- **Duration**: 2-5 seconds recommended
-- **Naming**: Noisy and clean files must have identical names
-
-### Verify Dataset
-
-```python
-python verify_dataset.py
-```
-
-## 🎓 Training
-
-### Training from Scratch
-
-```bash
-python run_training.py
-```
-
-### Fine-tuning with Pretrained Weights
-
-1. **Download pretrained model**:
-   - `DTLN_500h.h5` (without normalization)
-   - `DTLN_norm_500h.h5` (with normalization)
-   
-   Available from: [DTLN Repository](https://github.com/breizhn/DTLN)
-
-2. **Update `run_training.py`**:
-   - Set dataset paths
-   - Set pretrained model path (`.h5` file)
-   - Configure number of layers to freeze
-
-3. **Start training**:
-
-```bash
-python run_training.py
-```
-
-### Training Output
-
-```
-Training samples: 11692
-Validation samples: 604
-Steps per epoch (train): 365
-Steps per epoch (val): 18
-
-Epoch 1/20
-365/365 ━━━━━━━━━━━━━━━━━━━━ 42s - loss: -7.9071 - val_loss: -17.1567
-```
-
-Training will:
-- Save best weights automatically
-- Reduce learning rate when validation plateaus
-- Stop early if no improvement
-
-**Output**:
-```
-models_DTLN_model_finetune/
-├── DTLN_model_finetune.weights.h5
-└── training_DTLN_model_finetune.log
-```
-
-## 🧪 Evaluation
-
-### Batch Processing
-
-Process entire folders of audio files:
-
-```bash
-python run_evaluation.py \
-    -i /path/to/noisy/folder \
-    -o /path/to/output/folder \
-    -m ./models_DTLN_model_finetune/DTLN_model_finetune.weights.h5
-```
-
-Features:
-- Processes all `.wav` files recursively
-- Preserves folder structure
-- Handles resampling and stereo-to-mono conversion automatically
-
-## 🌐 Web Interface
-
-### Launch Streamlit App
-
-```bash
 streamlit run app.py
 ```
 
-### Using the Web Interface
+Open `http://localhost:8501`, upload a WAV file of up to 100 MB and select **Enhance audio**. You can then compare the waveforms, play both versions and download the result.
 
-1. Open the app in your browser (typically `http://localhost:8501`)
-2. Upload a noisy audio file (`.wav` format)
-3. Click "Enhance Audio"
-4. Download the enhanced audio file
+The fine-tuned weights are included, so nothing else needs to be downloaded. Input of any sample rate or channel count is accepted. Output is always 16 kHz mono.
 
-The web interface:
-- Accepts `.wav` files
-- Shows audio waveforms before and after enhancement
-- Allows playback of original and enhanced audio
-- Provides instant download of enhanced files
+## Command line
 
-## 🐛 Troubleshooting
+Enhance one file:
 
-### Training Issues
+```bash
+python convert.py noisy.wav enhanced.wav
+```
 
-**"Training samples: 0"**
-- Audio files are too short
-- Solution: Set `modelTrainer.len_samples = 2` in `run_training.py`
+Enhance every WAV file in a folder, including subfolders:
 
-**"Layer count mismatch"**
-- Model type doesn't match pretrained weights
-- Solution: Use `norm_stft=True` for `DTLN_norm_500h.h5`, `False` for `DTLN_500h.h5`
+```bash
+python evaluation_prep.py -i path/to/noisy -o path/to/enhanced
+```
 
-**"Out of memory"**
-- Batch size too large
-- Solution: Reduce `modelTrainer.batchsize = 16`
+Both commands use `DTLN_model_finetune2.weights.h5` by default. Pass `-m path/to/weights.h5` to use other weights.
 
-### Web Interface Issues
+## Evaluation
 
-**Port already in use**
-- Solution: Use a different port: `streamlit run app.py --server.port 8502`
+`eval.py` compares noisy and enhanced speech against clean references using PESQ, STOI and SI-SNR. It needs a few extra packages, and `pesq` requires a C/C++ compiler to install (on Windows, the Microsoft C++ Build Tools).
 
-**Audio upload fails**
-- Ensure file is `.wav` format
-- Check file size (< 10MB recommended)
+```bash
+pip install -r requirements-eval.txt
+python eval.py --clean path/to/clean --noisy path/to/noisy --enhanced path/to/enhanced
+```
 
-## 📄 License
+Files are matched by name, so the three folders must use the same file names. Files that cannot be scored are listed and left out of the averages.
 
-This project is licensed under the MIT License - see the LICENSE file for details.
+## Fine-tuning
 
----
+Training uses pairs of noisy and clean recordings with identical file names:
 
-**Based on the original DTLN implementation by Nils L. Westhausen**
-- Repository: https://github.com/breizhn/DTLN
+```
+dataset/
+├── train/
+│   ├── noisy/
+│   └── clean/
+└── test/
+    ├── noisy/
+    └── clean/
+```
+
+Training files must be 16 kHz mono WAV and at least 2 seconds long. They are not resampled, and shorter files are ignored.
+
+1. Edit the dataset paths and `pretrained_weights_path` at the top of `finetune.py`. The included `pretrained_model/model.h5` is a suitable starting point.
+2. Run `python finetune.py`.
+
+The script freezes the first five layers and trains for up to 20 epochs, stopping early when the validation loss no longer improves. The best weights and a training log are saved in `models_DTLN_model_finetune/`.
+
+TensorFlow has no GPU support on native Windows from version 2.11, so use WSL2, Linux or Google Colab for GPU training.
+
+## Project structure
+
+| Path | Purpose |
+|---|---|
+| `app.py` | Streamlit web app |
+| `enhancer.py` | Audio loading and enhancement shared by the app and scripts |
+| `convert.py` | Enhance a single file |
+| `evaluation_prep.py` | Enhance a folder of files |
+| `eval.py` | Compute PESQ, STOI and SI-SNR |
+| `finetune.py` | Fine-tune from pretrained weights |
+| `DTLN_model.py` | Model definition, data generator and training loop |
+| `DTLN_model_finetune2.weights.h5` | Fine-tuned weights used by default |
+| `pretrained_model/` | Original pretrained models (Keras, TFLite and ONNX) |
+
+## Troubleshooting
+
+**The port is already in use.** Choose another one: `streamlit run app.py --server.port 8502`.
+
+**Training reports 0 samples.** The recordings are shorter than the training chunk. Lower `modelTrainer.len_samples` in `finetune.py`.
+
+**Training runs out of memory.** Set a smaller batch size in `finetune.py`, for example `modelTrainer.batchsize = 16`.
+
+**The `DTLN_norm_*.h5` weights fail with a `KerasTensor` error.** The normalized model variant does not build under Keras 3. Use `model.h5` or the fine-tuned weights.
+
+## License
+
+Released under the MIT License. See [LICENSE](LICENSE).

@@ -1,0 +1,11 @@
+[theme.light]
+primaryColor = "#257de0"
+
+[theme.dark]
+primaryColor = "#338ced"
+
+[server]
+maxUploadSize = 100
+
+[browser]
+gatherUsageStats = false

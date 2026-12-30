@@ -1,14 +1,18 @@
+"""Compare noisy and enhanced speech against clean references (PESQ, STOI, SI-SNR)."""
+
+import argparse
+from pathlib import Path
+
 import numpy as np
-from pesq import pesq
+from pesq import PesqError, pesq
 from pystoi import stoi
-import os
-import soundfile as sf
 from tqdm import tqdm
 
+from enhancer import SAMPLE_RATE, AudioError, load_audio
+
+
 def si_snr(reference, estimation, eps=1e-8):
-    """
-    Scale-Invariant Signal-to-Noise Ratio (SI-SNR)
-    """
+    """Scale-Invariant Signal-to-Noise Ratio (SI-SNR) in dB."""
     reference = reference - np.mean(reference)
     estimation = estimation - np.mean(estimation)
 
@@ -19,68 +23,53 @@ def si_snr(reference, estimation, eps=1e-8):
     return 10 * np.log10(ratio + eps)
 
 
+def score(clean, signal):
+    return (pesq(SAMPLE_RATE, clean, signal, "wb"),
+            stoi(clean, signal, SAMPLE_RATE, extended=False),
+            si_snr(clean, signal))
 
-# ==============================
-# PATHS (EDIT IF NEEDED)
-# ==============================
-CLEAN_DIR = "/content/voicebank_demand/test/clean"
-NOISY_DIR = "/content/voicebank_demand/test/noisy"
-ENH_DIR   = "/content/enhanced"
 
-FS = 16000
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--clean", type=Path, required=True, help="folder with clean .wav files")
+    parser.add_argument("--noisy", type=Path, required=True, help="folder with noisy .wav files")
+    parser.add_argument("--enhanced", type=Path, required=True, help="folder with enhanced .wav files")
+    args = parser.parse_args()
 
-# ==============================
-# METRIC STORAGE
-# ==============================
-pesq_noisy_scores = []
-pesq_enh_scores = []
+    for folder in (args.clean, args.noisy, args.enhanced):
+        if not folder.is_dir():
+            parser.error(f"folder not found: {folder}")
 
-stoi_noisy_scores = []
-stoi_enh_scores = []
+    files = sorted(p for p in args.clean.rglob("*") if p.suffix.lower() == ".wav")
+    noisy_scores, enhanced_scores, skipped = [], [], []
 
-sisnr_noisy_scores = []
-sisnr_enh_scores = []
+    for path in tqdm(files):
+        name = path.relative_to(args.clean)
+        try:
+            # Everything is compared at 16 kHz mono, the format the model outputs.
+            signals = [load_audio(folder / name).astype(np.float64)
+                       for folder in (args.clean, args.noisy, args.enhanced)]
+            length = min(len(signal) for signal in signals)
+            clean, noisy, enhanced = (signal[:length] for signal in signals)
+            scores = score(clean, noisy), score(clean, enhanced)
+        except (AudioError, PesqError) as error:
+            skipped.append(f"{name}: {error}")
+            continue
+        noisy_scores.append(scores[0])
+        enhanced_scores.append(scores[1])
 
-# ==============================
-# ITERATE OVER FILES
-# ==============================
-file_list = sorted(os.listdir(CLEAN_DIR))
+    for message in skipped:
+        print(f"Skipped {message}")
+    if not noisy_scores:
+        parser.exit(1, "Error: no files could be evaluated.\n")
 
-for file in tqdm(file_list):
-    if not file.endswith(".wav"):
-        continue
+    noisy_mean = np.mean(noisy_scores, axis=0)
+    enhanced_mean = np.mean(enhanced_scores, axis=0)
+    print(f"\nResults over {len(noisy_scores)} files ({len(skipped)} skipped)\n")
+    print(f"PESQ   | Noisy: {noisy_mean[0]:.3f} -> Enhanced: {enhanced_mean[0]:.3f}")
+    print(f"STOI   | Noisy: {noisy_mean[1]:.3f} -> Enhanced: {enhanced_mean[1]:.3f}")
+    print(f"SI-SNR | Noisy: {noisy_mean[2]:.2f} dB -> Enhanced: {enhanced_mean[2]:.2f} dB")
 
-    # Load audio
-    clean, fs = sf.read(os.path.join(CLEAN_DIR, file))
-    noisy, _ = sf.read(os.path.join(NOISY_DIR, file))
-    enh, _   = sf.read(os.path.join(ENH_DIR, file))
 
-    # Ensure same length
-    min_len = min(len(clean), len(noisy), len(enh))
-    clean = clean[:min_len]
-    noisy = noisy[:min_len]
-    enh   = enh[:min_len]
-
-    # ==============================
-    # METRICS
-    # ==============================
-    # PESQ
-    pesq_noisy_scores.append(pesq(FS, clean, noisy, 'wb'))
-    pesq_enh_scores.append(pesq(FS, clean, enh, 'wb'))
-
-    # STOI
-    stoi_noisy_scores.append(stoi(clean, noisy, FS, extended=False))
-    stoi_enh_scores.append(stoi(clean, enh, FS, extended=False))
-
-    # SI-SNR
-    sisnr_noisy_scores.append(si_snr(clean, noisy))
-    sisnr_enh_scores.append(si_snr(clean, enh))
-
-# ==============================
-# AVERAGE RESULTS
-# ==============================
-print("\n====== VOICEBANK-DEMAND EVALUATION ======\n")
-
-print(f"PESQ   | Noisy: {np.mean(pesq_noisy_scores):.3f} → Enhanced: {np.mean(pesq_enh_scores):.3f}")
-print(f"STOI   | Noisy: {np.mean(stoi_noisy_scores):.3f} → Enhanced: {np.mean(stoi_enh_scores):.3f}")
-print(f"SI-SNR | Noisy: {np.mean(sisnr_noisy_scores):.2f} dB → Enhanced: {np.mean(sisnr_enh_scores):.2f} dB")
+if __name__ == "__main__":
+    main()

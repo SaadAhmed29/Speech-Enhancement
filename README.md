@@ -9,8 +9,8 @@ The model is based on the [original DTLN implementation](https://github.com/brei
 The app was last tested with Python 3.11 and TensorFlow 2.21.
 
 ```bash
-git clone https://github.com/SaadAhmed29/Noise-Suppression.git
-cd Noise-Suppression
+git clone https://github.com/SaadAhmed29/Speech-Enhancement.git
+cd Speech-Enhancement
 python -m venv venv
 ```
 
